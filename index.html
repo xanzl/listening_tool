@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="听段：在浏览器本地把听力音频按停顿自动分段，自动合并重复播放的段落，点击任意一段或一遍即可跳转播放。"
+    />
+    <meta name="theme-color" content="#f2eee4" />
+    <title>听段 · 听力音频自动分段与重复合并</title>
+    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="icon-upload" viewBox="0 0 24 24">
+        <path
+          d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 20h16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-arrow-right" viewBox="0 0 24 24">
+        <path
+          d="M5 12h14m0 0-5.5-5.5M19 12l-5.5 5.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-play" viewBox="0 0 24 24">
+        <path d="M8 5.4v13.2L19 12 8 5.4Z" fill="currentColor" />
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24">
+        <path
+          d="M8 5v14M16 5v14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="icon-prev" viewBox="0 0 24 24">
+        <path
+          d="M6.5 5.5v13M18.5 6l-8 6 8 6V6Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-next" viewBox="0 0 24 24">
+        <path
+          d="M17.5 5.5v13M5.5 6l8 6-8 6V6Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24">
+        <path
+          d="M12 4v11m0 0-4-4m4 4 4-4M4 20h16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-file" viewBox="0 0 24 24">
+        <path
+          d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M8.5 14v2M12 12v4M15.5 14v2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-lock" viewBox="0 0 24 24">
+        <path
+          d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6v-9Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-replace" viewBox="0 0 24 24">
+        <path
+          d="M4 8h11a4 4 0 0 1 4 4M20 16H9a4 4 0 0 1-4-4M16 4l4 4-4 4M8 20l-4-4 4-4"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-repeat" viewBox="0 0 24 24">
+        <path
+          d="M17 3l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 21l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-waveform" viewBox="0 0 24 24">
+        <path
+          d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="icon-sliders" viewBox="0 0 24 24">
+        <path
+          d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M7 14v6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="icon-x" viewBox="0 0 24 24">
+        <path
+          d="m6 6 12 12M18 6 6 18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="icon-table" viewBox="0 0 24 24">
+        <path
+          d="M4 5h16v14H4V5Zm0 5h16M4 15h16M10 5v14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="icon-chevron-down" viewBox="0 0 24 24">
+        <path
+          d="m7 10 5 5 5-5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+    </svg>
+
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="brand" href="./" aria-label="听段，重新开始">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">听段</span>
+            <span class="brand-sub">LISTENING SPLITTER</span>
+          </span>
+        </a>
+      </header>
+
+      <main id="main">
+        <section class="hero" id="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-line"></span>听力音频分段工具</p>
+            <h1 id="hero-title">
+              <span class="hero-line">把一段听力切成</span>
+              <span class="hero-line"><span class="accent-text">可以直接跳</span>的段落。</span>
+            </h1>
+            <p class="hero-lead">
+              上传一段音频，自动识别停顿并切成片段；重复播放的同一段会合并到<span class="nowrap">一栏</span>，每一遍都能单独点。想听哪一段，就点哪一段。
+            </p>
+            <ul class="hero-points" aria-label="工具能做什么">
+              <li><span class="point-num">01</span><span>自动找停顿</span></li>
+              <li><span class="point-num">02</span><span>相同音频合栏</span></li>
+              <li><span class="point-num">03</span><span>点击就跳听</span></li>
+            </ul>
+          </div>
+
+          <div class="upload-panel">
+            <label class="dropzone" id="dropzone" for="file-input">
+              <input
+                class="sr-only"
+                id="file-input"
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus"
+                aria-label="选择本地音频文件"
+              />
+              <svg class="dropzone-art" viewBox="0 0 260 90" aria-hidden="true">
+                <g
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-width="4"
+                >
+                  <line x1="8" y1="42" x2="8" y2="48" />
+                  <line x1="20" y1="30" x2="20" y2="60" />
+                  <line x1="32" y1="18" x2="32" y2="72" />
+                  <line x1="44" y1="36" x2="44" y2="54" />
+                  <line x1="56" y1="24" x2="56" y2="66" />
+                  <line x1="68" y1="8" x2="68" y2="82" />
+                  <line x1="80" y1="34" x2="80" y2="56" />
+                  <line x1="92" y1="20" x2="92" y2="70" />
+                  <line x1="104" y1="40" x2="104" y2="50" />
+                  <line x1="116" y1="26" x2="116" y2="64" />
+                  <line x1="128" y1="14" x2="128" y2="76" />
+                  <line x1="140" y1="32" x2="140" y2="58" />
+                  <line x1="152" y1="22" x2="152" y2="68" />
+                  <line x1="164" y1="40" x2="164" y2="50" />
+                  <line x1="176" y1="12" x2="176" y2="78" />
+                  <line x1="188" y1="28" x2="188" y2="62" />
+                  <line x1="200" y1="36" x2="200" y2="54" />
+                  <line x1="212" y1="20" x2="212" y2="70" />
+                  <line x1="224" y1="38" x2="224" y2="52" />
+                  <line x1="236" y1="24" x2="236" y2="66" />
+                  <line x1="248" y1="34" x2="248" y2="56" />
+                </g>
+              </svg>
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg class="icon"><use href="#icon-upload"></use></svg>
+              </span>
+              <span class="dropzone-kicker">DROP AUDIO HERE</span>
+              <span class="dropzone-title">把音频拖到这里</span>
+              <span class="dropzone-copy">或点击选择本地文件</span>
+              <span class="dropzone-cta">
+                选择音频
+                <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+              </span>
+              <span class="dropzone-formats">
+                支持 MP3、WAV、M4A、OGG 等浏览器可解码的音频
+              </span>
+            </label>
+            <div class="upload-foot">
+              <span class="local-note">
+                <svg class="icon" aria-hidden="true"><use href="#icon-lock"></use></svg>
+                音频只在这个浏览器里处理
+              </span>
+              <button class="link-btn" id="demo-btn" type="button">
+                没有音频？试一段示例
+                <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          class="workspace"
+          id="workspace"
+          aria-label="音频分段工作区"
+          tabindex="-1"
+          hidden
+        >
+          <div class="workspace-head">
+            <div class="file-chip">
+              <span class="file-chip-icon" aria-hidden="true">
+                <svg class="icon"><use href="#icon-file"></use></svg>
+              </span>
+              <div class="file-chip-copy">
+                <p class="file-chip-label">当前音频</p>
+                <h2 class="file-name" id="file-name">未命名音频</h2>
+                <p class="file-meta">
+                  <span id="file-duration">00:00</span>
+                  <span aria-hidden="true">·</span>
+                  <span id="file-segments">0 段</span>
+                </p>
+              </div>
+            </div>
+            <button class="btn btn-outline-dark" id="replace-btn" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-replace"></use></svg>
+              <span>更换音频</span>
+            </button>
+          </div>
+
+          <div class="workspace-grid">
+            <article class="player-card" aria-labelledby="player-title">
+              <div class="player-head">
+                <div>
+                  <p class="card-eyebrow card-eyebrow--light">PLAYER</p>
+                  <h2 class="card-title" id="player-title">点哪一段，听哪一段。</h2>
+                </div>
+                <span class="player-status" id="player-status">准备播放</span>
+              </div>
+
+              <div class="progress-block">
+                <input
+                  class="seek-bar"
+                  id="seek-bar"
+                  type="range"
+                  min="0"
+                  max="0"
+                  step="0.01"
+                  value="0"
+                  aria-label="播放进度"
+                />
+                <div class="progress-meta">
+                  <div class="progress-times" aria-label="播放时间">
+                    <span id="current-time">00:00.0</span>
+                    <span class="time-slash" aria-hidden="true">/</span>
+                    <span id="total-time">00:00</span>
+                  </div>
+                  <button
+                    class="guess-toggle"
+                    id="guess-toggle"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                    aria-controls="guess-popover"
+                    title="点击选择音频段；点击已选中的段开始循环（每轮间隔 1 秒）"
+                  >
+                    <span class="guess-dot" aria-hidden="true"></span>
+                    <span class="guess-label" id="guess-label">当前段号</span>
+                    <span class="guess-value" id="guess-value">—</span>
+                    <svg class="icon guess-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-down"></use>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="transport">
+                <div class="transport-controls">
+                  <button
+                    class="icon-btn"
+                    id="prev-btn"
+                    type="button"
+                    aria-label="上一段"
+                    title="上一段"
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-prev"></use></svg>
+                  </button>
+                  <button
+                    class="play-btn"
+                    id="play-btn"
+                    type="button"
+                    aria-label="播放"
+                    title="播放"
+                  >
+                    <svg class="icon icon-play" aria-hidden="true">
+                      <use href="#icon-play"></use>
+                    </svg>
+                    <svg class="icon icon-pause" aria-hidden="true">
+                      <use href="#icon-pause"></use>
+                    </svg>
+                  </button>
+                  <button
+                    class="icon-btn"
+                    id="next-btn"
+                    type="button"
+                    aria-label="下一段"
+                    title="下一段"
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#icon-next"></use></svg>
+                  </button>
+                </div>
+
+                <label class="speed-pill" for="speed-select">
+                  <span>速度</span>
+                  <select id="speed-select" aria-label="播放速度">
+                    <option value="0.5">0.5×</option>
+                    <option value="0.75">0.75×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="1.25">1.25×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="2">2×</option>
+                  </select>
+                  <svg class="icon speed-chevron" aria-hidden="true">
+                    <use href="#icon-chevron-down"></use>
+                  </svg>
+                </label>
+              </div>
+
+              <div class="player-drawers">
+                <details class="player-drawer" id="waveform-details">
+                  <summary class="drawer-summary">
+                    <svg class="icon drawer-icon" aria-hidden="true">
+                      <use href="#icon-waveform"></use>
+                    </svg>
+                    <span class="drawer-title">查看波形</span>
+                    <span class="drawer-hint">展开后可以点击波形定位</span>
+                    <svg class="icon drawer-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-down"></use>
+                    </svg>
+                  </summary>
+                  <div class="wave-stage">
+                    <canvas
+                      id="waveform"
+                      role="img"
+                      aria-label="音频波形图。可点击波形定位播放时间，也可使用进度条或段落按钮跳转。"
+                    ></canvas>
+                  </div>
+                </details>
+
+                <details class="player-drawer" id="tuning-details">
+                  <summary class="drawer-summary">
+                    <svg class="icon drawer-icon" aria-hidden="true">
+                      <use href="#icon-sliders"></use>
+                    </svg>
+                    <span class="drawer-title">切分设置</span>
+                    <span class="drawer-value" id="tuning-summary">
+                      最短停顿 1.00 秒 · 最短片段 4.0 秒 · 少切
+                    </span>
+                    <svg class="icon drawer-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-down"></use>
+                    </svg>
+                  </summary>
+
+                  <div class="tuning">
+                    <p class="tuning-hint">拖动后自动重新分段。</p>
+
+                    <div class="control-grid">
+                      <div class="control">
+                        <div class="control-top">
+                          <label for="min-silence">最短停顿</label>
+                          <output id="min-silence-value" for="min-silence">1.00 秒</output>
+                        </div>
+                        <input
+                          id="min-silence"
+                          type="range"
+                          min="0.25"
+                          max="2"
+                          step="0.05"
+                          value="1"
+                          aria-describedby="min-silence-help"
+                        />
+                        <p class="control-help" id="min-silence-help">
+                          超过这个长度的静音会被切开。
+                        </p>
+                      </div>
+
+                      <div class="control">
+                        <div class="control-top">
+                          <label for="min-segment">最短片段</label>
+                          <output id="min-segment-value" for="min-segment">4.0 秒</output>
+                        </div>
+                        <input
+                          id="min-segment"
+                          type="range"
+                          min="0.5"
+                          max="10"
+                          step="0.1"
+                          value="4"
+                          aria-describedby="min-segment-help"
+                        />
+                        <p class="control-help" id="min-segment-help">
+                          比这个更短的孤立片段会被过滤掉。
+                        </p>
+                      </div>
+
+                      <div class="control">
+                        <div class="control-top">
+                          <label for="split-strength">切分力度</label>
+                          <output id="split-strength-value" for="split-strength">少切</output>
+                        </div>
+                        <input
+                          id="split-strength"
+                          type="range"
+                          min="1"
+                          max="5"
+                          step="1"
+                          value="1"
+                          aria-describedby="split-strength-help"
+                        />
+                        <p class="control-help scale-help" id="split-strength-help">
+                          <span>少切</span><span>标准</span><span>多切</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div class="tuning-foot">
+                      <span class="threshold-note" id="threshold-note">静音门限：-- dB</span>
+                      <button class="text-btn" id="reset-btn" type="button">恢复默认</button>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="player-drawer" id="playback-details">
+                  <summary class="drawer-summary">
+                    <svg class="icon drawer-icon" aria-hidden="true">
+                      <use href="#icon-play"></use>
+                    </svg>
+                    <span class="drawer-title">播放设置</span>
+                    <span class="drawer-value" id="playback-summary">跳转后停顿 1 秒</span>
+                    <svg class="icon drawer-chevron" aria-hidden="true">
+                      <use href="#icon-chevron-down"></use>
+                    </svg>
+                  </summary>
+                  <div class="playback-settings">
+                    <label class="setting-toggle">
+                      <input id="jump-pause-enabled" type="checkbox" checked />
+                      <span class="setting-toggle-copy">
+                        <span class="setting-toggle-title">跳转后先停顿 1 秒再播放</span>
+                        <span class="setting-toggle-help">
+                          点击段落、切换上一组 / 下一组，或从选段弹层播放时生效。
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </details>
+              </div>
+            </article>
+
+            <aside class="segments-card" aria-labelledby="segments-title">
+              <div class="segments-head">
+                <div>
+                  <p class="card-eyebrow">SEGMENTS</p>
+                  <h2 id="segments-title">段落</h2>
+                </div>
+                <span class="count-badge" id="segment-count">0</span>
+              </div>
+
+              <p class="segments-notice" id="segments-notice" hidden></p>
+
+              <div class="pairing-bar">
+                <button
+                  class="preset-btn"
+                  id="generic-pairing-btn"
+                  type="button"
+                  aria-pressed="true"
+                  aria-describedby="generic-pairing-hint"
+                >
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#icon-repeat"></use>
+                  </svg>
+                  <span>通用切分配置</span>
+                  <span class="preset-state" id="generic-pairing-state">已启用</span>
+                </button>
+                <p class="preset-hint" id="generic-pairing-hint">
+                  如果遇到切分错误，尝试关闭并调整切分设置。
+                </p>
+              </div>
+
+              <div class="segment-list" id="segment-list"></div>
+
+              <div class="segments-foot">
+                <button class="btn btn-dark btn-block" id="export-zip-btn" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg>
+                  <span>下载全部分段</span>
+                </button>
+                <button class="btn btn-outline btn-block" id="export-csv-btn" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg>
+                  <span>导出时间轴 CSV</span>
+                </button>
+                <p class="fine-print">
+                  点击段落或某一遍，会从该处开头播放。下载文件为 ZIP 打包的单声道 WAV，并附一份时间轴 CSV。
+                </p>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <p>听段 · 听力音频分段器</p>
+      </footer>
+    </div>
+
+    <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
+      <div class="drop-overlay-card">
+        <svg class="icon" aria-hidden="true"><use href="#icon-upload"></use></svg>
+        <p>松手，载入音频</p>
+        <span>当前音频会被新文件替换</span>
+      </div>
+    </div>
+
+    <div class="busy" id="busy" hidden>
+      <div class="busy-card" role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <p class="busy-text" id="busy-text">正在处理音频…</p>
+        <p class="busy-sub">音频只在本机处理</p>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="guess-popover" id="guess-popover" role="dialog" aria-label="选择音频段" hidden>
+      <div class="guess-popover-head">
+        <div>
+          <p class="guess-popover-kicker">AUDIO SEGMENTS</p>
+          <h3>选择要听的音频段</h3>
+        </div>
+        <button
+          class="guess-popover-close"
+          id="guess-popover-close"
+          type="button"
+          aria-label="关闭"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+        </button>
+      </div>
+      <p class="guess-popover-hint">
+        当前播放的段会自动选中；点其他段播放，点已选中的段开始循环（每轮间隔 1 秒）；循环中再点一次停止。
+      </p>
+      <div class="guess-options" id="guess-options"></div>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+    <noscript>
+      <div class="noscript">这个工具需要启用 JavaScript 才能分析音频。</div>
+    </noscript>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "tingduan-listening-splitter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A local, browser-based audio segmenter for listening practice.",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser-smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.64.1"
+  }
+}
