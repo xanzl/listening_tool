@@ -992,6 +992,7 @@ body.is-dragging .dropzone-cta {
   max-height: min(64vh, 520px);
   padding: 18px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line);

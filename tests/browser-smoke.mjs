@@ -643,6 +643,51 @@ async function main() {
     assert.ok(mobilePicker.top >= 0);
     assert.ok(mobilePicker.bottom <= mobilePicker.viewportHeight + 1);
     assert.ok(mobilePicker.overflow <= 1);
+
+    // Scrolling the segment popover to either edge must not chain into the
+    // page underneath.
+    await mobilePage.evaluate(() => {
+      const options = document.querySelector('#guess-options');
+      const originals = Array.from(options.children);
+      for (let index = 0; index < 30; index += 1) {
+        const clone = originals[index % originals.length].cloneNode(true);
+        clone.dataset.groupIndex = String(index);
+        options.append(clone);
+      }
+      window.scrollTo(0, 200);
+    });
+    const popoverBox = await mobilePage.locator('#guess-popover').boundingBox();
+    await mobilePage.mouse.move(
+      popoverBox.x + popoverBox.width / 2,
+      popoverBox.y + popoverBox.height / 2,
+    );
+    const popoverScrollState = () =>
+      mobilePage.evaluate(() => {
+        const popover = document.querySelector('#guess-popover');
+        return {
+          pageY: window.scrollY,
+          popoverTop: popover.scrollTop,
+          popoverMax: popover.scrollHeight - popover.clientHeight,
+        };
+      });
+    await mobilePage.mouse.wheel(0, 3000);
+    await mobilePage.waitForTimeout(200);
+    let popoverScroll = await popoverScrollState();
+    assert.ok(popoverScroll.popoverMax > 0);
+    assert.ok(popoverScroll.popoverTop >= popoverScroll.popoverMax - 1);
+    const pageYAtBottom = popoverScroll.pageY;
+    await mobilePage.mouse.wheel(0, 1000);
+    await mobilePage.waitForTimeout(200);
+    popoverScroll = await popoverScrollState();
+    assert.ok(popoverScroll.popoverTop >= popoverScroll.popoverMax - 1);
+    assert.equal(popoverScroll.pageY, pageYAtBottom);
+    await mobilePage.mouse.wheel(0, -4000);
+    await mobilePage.waitForTimeout(200);
+    await mobilePage.mouse.wheel(0, -1000);
+    await mobilePage.waitForTimeout(200);
+    popoverScroll = await popoverScrollState();
+    assert.ok(popoverScroll.popoverTop <= 1);
+    assert.equal(popoverScroll.pageY, pageYAtBottom);
     await mobilePage.close();
 
     // The generic pairing duration tolerance re-pairs the current audio
