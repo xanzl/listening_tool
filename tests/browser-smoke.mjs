@@ -52,6 +52,33 @@ function makeMisalignedAudioBuffer() {
   return Buffer.from(encodeMonoWav(samples, sampleRate));
 }
 
+function makeToleranceAudioBuffer() {
+  const sampleRate = 16000;
+  const durations = [5, 8.5, 5, 8.5];
+  const gap = 1.2;
+  const lead = 0.5;
+  const tail = 0.7;
+  const total =
+    durations.reduce((sum, duration) => sum + duration, 0) +
+    gap * (durations.length - 1) +
+    lead +
+    tail;
+  const samples = new Float32Array(Math.round(total * sampleRate));
+  let cursor = lead;
+
+  durations.forEach((duration, index) => {
+    const frequency = 220 * (index + 1);
+    const start = Math.round(cursor * sampleRate);
+    const end = Math.min(samples.length, Math.round((cursor + duration) * sampleRate));
+    for (let i = start; i < end; i += 1) {
+      samples[i] = Math.sin((2 * Math.PI * frequency * i) / sampleRate) * 0.25;
+    }
+    cursor += duration + gap;
+  });
+
+  return Buffer.from(encodeMonoWav(samples, sampleRate));
+}
+
 async function waitForIdle(page) {
   await page.waitForFunction(() => document.querySelector('#busy')?.hidden === true);
 }
@@ -129,6 +156,12 @@ async function main() {
       /如果遇到切分错误，尝试关闭并调整切分设置/,
     );
     assert.match(await page.locator('#tuning-summary').textContent(), /通用切分/);
+    assert.match(await page.locator('#tuning-summary').textContent(), /时长宽限 4\.0 秒/);
+    assert.equal(await page.locator('#max-duration-difference').inputValue(), '4');
+    assert.equal(await page.locator('#max-duration-difference').getAttribute('min'), '1');
+    assert.equal(await page.locator('#max-duration-difference').getAttribute('max'), '10');
+    assert.equal(await page.locator('#max-duration-difference').getAttribute('step'), '0.1');
+    assert.equal(await page.locator('#max-duration-difference-value').textContent(), '4.0 秒');
     assert.equal(await page.locator('#waveform-details').evaluate((element) => element.open), false);
     assert.equal(await page.locator('#tuning-details').evaluate((element) => element.open), false);
     assert.equal(await page.locator('#playback-details').evaluate((element) => element.open), false);
@@ -425,6 +458,8 @@ async function main() {
     assert.equal(await page.locator('#min-segment-value').textContent(), '4.0 秒');
     assert.equal(await page.locator('#min-silence').inputValue(), '1');
     assert.equal(await page.locator('#min-silence').getAttribute('max'), '4');
+    assert.equal(await page.locator('#max-duration-difference').inputValue(), '4');
+    assert.equal(await page.locator('#max-duration-difference-value').textContent(), '4.0 秒');
 
     // Closing the generic preset switches to audio-content repeat detection.
     await page.locator('#generic-pairing-btn').click();
@@ -452,6 +487,9 @@ async function main() {
         document.querySelectorAll('.segment-item').length === 1,
     );
     assert.equal(await page.locator('#segments-notice').isVisible(), true);
+    await setRangeValue(page, '#max-duration-difference', 2);
+    assert.equal(await page.locator('#max-duration-difference-value').textContent(), '2.0 秒');
+    assert.match(await page.locator('#tuning-summary').textContent(), /时长宽限 2\.0 秒/);
     await page.locator('#reset-btn').click();
     await page.waitForFunction(
       () =>
@@ -460,6 +498,9 @@ async function main() {
         document.querySelectorAll('.segment-copy').length === 2 &&
         document.querySelector('#generic-pairing-btn').getAttribute('aria-pressed') === 'true',
     );
+    assert.equal(await page.locator('#max-duration-difference').inputValue(), '4');
+    assert.equal(await page.locator('#max-duration-difference-value').textContent(), '4.0 秒');
+    assert.match(await page.locator('#tuning-summary').textContent(), /时长宽限 4\.0 秒/);
     assert.equal(await page.locator('#file-segments').textContent(), '2 组 · 3 段');
     assert.equal(await page.locator('#generic-pairing-state').textContent(), '已启用');
     assert.equal(
@@ -604,6 +645,41 @@ async function main() {
     assert.ok(mobilePicker.overflow <= 1);
     await mobilePage.close();
 
+    // The generic pairing duration tolerance re-pairs the current audio
+    // without reloading, including fine-grained 0.1 second changes.
+    await page.locator('#file-input').setInputFiles({
+      name: 'tolerance-pairs.wav',
+      mimeType: 'audio/wav',
+      buffer: makeToleranceAudioBuffer(),
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#file-name')?.textContent === 'tolerance-pairs.wav' &&
+        document.querySelectorAll('.segment-group').length === 2 &&
+        document.querySelectorAll('.segment-copy').length === 4 &&
+        document.querySelector('#busy')?.hidden === true,
+    );
+    assert.equal(await page.locator('#file-segments').textContent(), '2 组 · 4 段');
+    assert.equal(await page.locator('#segment-count').textContent(), '2');
+    await setRangeValue(page, '#max-duration-difference', 3.2);
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('.segment-group').length === 0 &&
+        document.querySelectorAll('.segment-item').length === 4,
+    );
+    assert.equal(await page.locator('#file-segments').textContent(), '4 段');
+    assert.equal(await page.locator('#max-duration-difference-value').textContent(), '3.2 秒');
+    assert.match(await page.locator('#tuning-summary').textContent(), /时长宽限 3\.2 秒/);
+    await setRangeValue(page, '#max-duration-difference', 3.8);
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('.segment-group').length === 2 &&
+        document.querySelectorAll('.segment-copy').length === 4,
+    );
+    assert.equal(await page.locator('#file-segments').textContent(), '2 组 · 4 段');
+    assert.equal(await page.locator('#max-duration-difference-value').textContent(), '3.8 秒');
+    assert.match(await page.locator('#tuning-summary').textContent(), /时长宽限 3\.8 秒/);
+
     // Regression: generic pairing now starts at the first segment, and an
     // unmatched segment must not push later duration-compatible pairs out of
     // alignment.
@@ -637,6 +713,7 @@ async function main() {
     await page.locator('#tuning-details summary').click();
     await page.waitForFunction(() => document.querySelector('#tuning-details').open === true);
     await setRangeValue(page, '#min-silence', 1.1);
+    await setRangeValue(page, '#max-duration-difference', 2.5);
     await page.waitForTimeout(250);
     await page.locator('#generic-pairing-btn').click();
     await page.waitForFunction(
@@ -650,7 +727,7 @@ async function main() {
       audio.pause();
       audio.currentTime = 6.2;
     });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(900);
 
     await page.addInitScript(() => {
       window.__audioDecodeCalls = 0;
@@ -686,6 +763,9 @@ async function main() {
       file: document.querySelector('#file-name').textContent,
       minSilence: document.querySelector('#min-silence').value,
       minSilenceLabel: document.querySelector('#min-silence-value').textContent,
+      maxDurationDifference: document.querySelector('#max-duration-difference').value,
+      maxDurationDifferenceLabel: document.querySelector('#max-duration-difference-value')
+        .textContent,
       speed: document.querySelector('#speed-select').value,
       playbackRate: document.querySelector('#audio').playbackRate,
       jumpPause: document.querySelector('#jump-pause-enabled').checked,
@@ -704,6 +784,8 @@ async function main() {
     assert.equal(restored.file, 'misaligned-pairs.wav');
     assert.equal(restored.minSilence, '1.1');
     assert.equal(restored.minSilenceLabel, '1.10 秒');
+    assert.equal(restored.maxDurationDifference, '2.5');
+    assert.equal(restored.maxDurationDifferenceLabel, '2.5 秒');
     assert.equal(restored.speed, '0.75');
     assert.equal(restored.playbackRate, 0.75);
     assert.equal(restored.jumpPause, false);

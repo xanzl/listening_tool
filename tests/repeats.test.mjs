@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildGenericGroups, findRepeatedGroups } from '../src/repeats.js';
+import {
+  GENERIC_GROUP_CONFIG,
+  buildGenericGroups,
+  findRepeatedGroups,
+} from '../src/repeats.js';
 
 const SAMPLE_RATE = 8000;
 
@@ -118,8 +122,14 @@ test('generic grouping pairs from the first segment', () => {
   ]);
 });
 
-test('generic grouping leaves pairs with duration differences over 3 seconds separate', () => {
-  const segments = [5, 5, 6, 10, 7, 7].map(durationSegment);
+test('generic grouping defaults to a 4 second duration tolerance', () => {
+  assert.equal(GENERIC_GROUP_CONFIG.maxDurationDifferenceSeconds, 4);
+  const segments = [1, 1, 10, 14].map(durationSegment);
+  assert.deepEqual(buildGenericGroups(segments), [[0, 1], [2, 3]]);
+});
+
+test('generic grouping leaves pairs with duration differences over 4 seconds separate', () => {
+  const segments = [5, 5, 6, 10.5, 7, 7].map(durationSegment);
   assert.deepEqual(buildGenericGroups(segments), [
     [0, 1],
     [2],
@@ -128,8 +138,24 @@ test('generic grouping leaves pairs with duration differences over 3 seconds sep
   ]);
 });
 
-test('generic grouping treats a 3 second difference as mergeable and handles short lists', () => {
-  const segments = [1, 1, 10, 13].map(durationSegment);
+test('generic grouping respects a custom duration tolerance', () => {
+  const segments = [1, 1, 10, 14].map(durationSegment);
+  assert.deepEqual(
+    buildGenericGroups(segments, { maxDurationDifferenceSeconds: 3 }),
+    [[0, 1], [2], [3]],
+  );
+  assert.deepEqual(
+    buildGenericGroups(segments, { maxDurationDifferenceSeconds: 4 }),
+    [[0, 1], [2, 3]],
+  );
+  assert.deepEqual(
+    buildGenericGroups(segments, { maxDurationDifferenceSeconds: 1 }),
+    [[0, 1], [2], [3]],
+  );
+});
+
+test('generic grouping treats a 4 second difference as mergeable and handles short lists', () => {
+  const segments = [1, 1, 10, 14].map(durationSegment);
   assert.deepEqual(buildGenericGroups(segments), [[0, 1], [2, 3]]);
   assert.deepEqual(buildGenericGroups([durationSegment(5, 0)]), [[0]]);
   assert.deepEqual(

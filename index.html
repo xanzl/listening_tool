@@ -419,7 +419,7 @@
                     </svg>
                     <span class="drawer-title">切分设置</span>
                     <span class="drawer-value" id="tuning-summary">
-                      最短停顿 1.00 秒 · 最短片段 4.0 秒 · 少切
+                      最短停顿 1.00 秒 · 最短片段 4.0 秒 · 时长宽限 4.0 秒 · 少切
                     </span>
                     <svg class="icon drawer-chevron" aria-hidden="true">
                       <use href="#icon-chevron-down"></use>
@@ -484,6 +484,25 @@
                         />
                         <p class="control-help scale-help" id="split-strength-help">
                           <span>少切</span><span>标准</span><span>多切</span>
+                        </p>
+                      </div>
+
+                      <div class="control">
+                        <div class="control-top">
+                          <label for="max-duration-difference">相似段时长宽限</label>
+                          <output id="max-duration-difference-value" for="max-duration-difference">4.0 秒</output>
+                        </div>
+                        <input
+                          id="max-duration-difference"
+                          type="range"
+                          min="1"
+                          max="10"
+                          step="0.1"
+                          value="4"
+                          aria-describedby="max-duration-difference-help"
+                        />
+                        <p class="control-help" id="max-duration-difference-help">
+                          通用切分时，相邻两段时长差不超过这个值才会配对。
                         </p>
                       </div>
                     </div>

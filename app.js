@@ -19,6 +19,7 @@ import {
   parseMp3PlaybackPlan,
 } from './src/mp3-playback.js';
 import {
+  GENERIC_GROUP_CONFIG,
   buildGenericGroups,
   findRepeatedGroups,
 } from './src/repeats.js';
@@ -61,6 +62,8 @@ const els = {
   minSegmentValue: $('#min-segment-value'),
   splitStrength: $('#split-strength'),
   splitStrengthValue: $('#split-strength-value'),
+  maxDurationDifference: $('#max-duration-difference'),
+  maxDurationDifferenceValue: $('#max-duration-difference-value'),
   thresholdNote: $('#threshold-note'),
   resetBtn: $('#reset-btn'),
   tuningSummary: $('#tuning-summary'),
@@ -142,6 +145,7 @@ const state = {
     minSilenceMs: DEFAULT_CONFIG.minSilenceMs,
     minSegmentMs: DEFAULT_CONFIG.minSegmentMs,
     splitStrength: DEFAULT_CONFIG.splitStrength,
+    maxDurationDifferenceMs: defaultMaxDurationDifferenceMs(),
   },
   busy: false,
   exporting: false,
@@ -186,7 +190,9 @@ function hasRepeatedGroups() {
 function buildGroupMaps(segments) {
   const groups =
     state.pairingMode === 'generic'
-      ? buildGenericGroups(segments)
+      ? buildGenericGroups(segments, {
+          maxDurationDifferenceSeconds: state.params.maxDurationDifferenceMs / 1000,
+        })
       : findRepeatedGroups(segments, state.mono, state.sampleRate);
   const groupOf = new Array(segments.length).fill(-1);
   const copyOf = new Array(segments.length).fill(-1);
@@ -785,14 +791,19 @@ function updateRangeFill(input) {
   input.style.setProperty('--fill', `${percentage}%`);
 }
 
+function defaultMaxDurationDifferenceMs() {
+  return Math.round(GENERIC_GROUP_CONFIG.maxDurationDifferenceSeconds * 1000);
+}
+
 function updateTuningReadout() {
   const minSilenceSeconds = state.params.minSilenceMs / 1000;
   const minSegmentSeconds = state.params.minSegmentMs / 1000;
+  const maxDurationDifferenceSeconds = state.params.maxDurationDifferenceMs / 1000;
   const strengthLabel =
     SPLIT_STRENGTH_LABELS[clamp(state.params.splitStrength, 1, 5) - 1] ?? '标准';
   const modeSuffix = state.pairingMode === 'generic' ? ' · 通用切分' : ' · 波形相似';
 
-  els.tuningSummary.textContent = `最短停顿 ${minSilenceSeconds.toFixed(2)} 秒 · 最短片段 ${minSegmentSeconds.toFixed(1)} 秒 · ${strengthLabel}${modeSuffix}`;
+  els.tuningSummary.textContent = `最短停顿 ${minSilenceSeconds.toFixed(2)} 秒 · 最短片段 ${minSegmentSeconds.toFixed(1)} 秒 · 时长宽限 ${maxDurationDifferenceSeconds.toFixed(1)} 秒 · ${strengthLabel}${modeSuffix}`;
 
   els.minSilenceValue.textContent = `${minSilenceSeconds.toFixed(2)} 秒`;
   els.minSilence.setAttribute('aria-valuetext', `${minSilenceSeconds.toFixed(2)} 秒`);
@@ -800,8 +811,19 @@ function updateTuningReadout() {
   els.minSegment.setAttribute('aria-valuetext', `${minSegmentSeconds.toFixed(1)} 秒`);
   els.splitStrengthValue.textContent = strengthLabel;
   els.splitStrength.setAttribute('aria-valuetext', strengthLabel);
+  els.maxDurationDifferenceValue.textContent =
+    `${maxDurationDifferenceSeconds.toFixed(1)} 秒`;
+  els.maxDurationDifference.setAttribute(
+    'aria-valuetext',
+    `${maxDurationDifferenceSeconds.toFixed(1)} 秒`,
+  );
 
-  for (const input of [els.minSilence, els.minSegment, els.splitStrength]) {
+  for (const input of [
+    els.minSilence,
+    els.minSegment,
+    els.splitStrength,
+    els.maxDurationDifference,
+  ]) {
     updateRangeFill(input);
   }
 }
@@ -810,6 +832,7 @@ function syncSlidersFromParams() {
   els.minSilence.value = String(state.params.minSilenceMs / 1000);
   els.minSegment.value = String(state.params.minSegmentMs / 1000);
   els.splitStrength.value = String(state.params.splitStrength);
+  els.maxDurationDifference.value = String(state.params.maxDurationDifferenceMs / 1000);
   updateTuningReadout();
 }
 
@@ -817,6 +840,9 @@ function readParamsFromSliders() {
   state.params.minSilenceMs = Math.round(Number(els.minSilence.value) * 1000);
   state.params.minSegmentMs = Math.round(Number(els.minSegment.value) * 1000);
   state.params.splitStrength = Math.round(Number(els.splitStrength.value));
+  state.params.maxDurationDifferenceMs = Math.round(
+    Number(els.maxDurationDifference.value) * 1000,
+  );
   updateTuningReadout();
 }
 
@@ -836,6 +862,7 @@ function resetParams() {
   state.params.minSilenceMs = DEFAULT_CONFIG.minSilenceMs;
   state.params.minSegmentMs = DEFAULT_CONFIG.minSegmentMs;
   state.params.splitStrength = DEFAULT_CONFIG.splitStrength;
+  state.params.maxDurationDifferenceMs = defaultMaxDurationDifferenceMs();
   syncPairingModeButton();
   syncSlidersFromParams();
   if (state.analysis) {
@@ -1702,6 +1729,7 @@ function applySessionSettings(record) {
   const minSilenceMs = Number(params.minSilenceMs);
   const minSegmentMs = Number(params.minSegmentMs);
   const splitStrength = Number(params.splitStrength);
+  const maxDurationDifferenceMs = Number(params.maxDurationDifferenceMs);
 
   state.params.minSilenceMs = Number.isFinite(minSilenceMs)
     ? Math.round(clamp(minSilenceMs, 250, 4000))
@@ -1712,6 +1740,9 @@ function applySessionSettings(record) {
   state.params.splitStrength = Number.isFinite(splitStrength)
     ? Math.round(clamp(splitStrength, 1, 5))
     : DEFAULT_CONFIG.splitStrength;
+  state.params.maxDurationDifferenceMs = Number.isFinite(maxDurationDifferenceMs)
+    ? Math.round(clamp(maxDurationDifferenceMs, 1000, 10000))
+    : defaultMaxDurationDifferenceMs();
   state.pairingMode =
     record.pairingMode === 'auto' || record.pairingMode === 'waveform' ? 'auto' : 'generic';
   state.jumpPauseEnabled =
@@ -2272,6 +2303,11 @@ els.minSegment.addEventListener('input', () => {
 });
 
 els.splitStrength.addEventListener('input', () => {
+  readParamsFromSliders();
+  scheduleSegmentation();
+});
+
+els.maxDurationDifference.addEventListener('input', () => {
   readParamsFromSliders();
   scheduleSegmentation();
 });

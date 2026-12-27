@@ -21,7 +21,7 @@ export const REPEAT_CONFIG = Object.freeze({
 });
 
 export const GENERIC_GROUP_CONFIG = Object.freeze({
-  maxDurationDifferenceSeconds: 3,
+  maxDurationDifferenceSeconds: 4,
 });
 
 function prepareSegment(segment, samples, sampleRate, config) {
@@ -201,7 +201,7 @@ export function buildGenericGroups(segments, options = {}) {
   );
   const maxDifference = Number.isFinite(differenceSetting)
     ? Math.max(0, differenceSetting)
-    : 3;
+    : GENERIC_GROUP_CONFIG.maxDurationDifferenceSeconds;
 
   const groups = [];
 
