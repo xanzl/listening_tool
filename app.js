@@ -14,6 +14,11 @@ import {
 } from './src/export.js';
 import { formatTime } from './src/format.js';
 import {
+  createMp3SliceBlob,
+  isValidPlaybackPlan,
+  parseMp3PlaybackPlan,
+} from './src/mp3-playback.js';
+import {
   buildGenericGroups,
   findRepeatedGroups,
 } from './src/repeats.js';
@@ -61,6 +66,8 @@ const els = {
   tuningSummary: $('#tuning-summary'),
   genericPairingBtn: $('#generic-pairing-btn'),
   genericPairingState: $('#generic-pairing-state'),
+  waveformPairingBtn: $('#waveform-pairing-btn'),
+  waveformPairingState: $('#waveform-pairing-state'),
   genericPairingHint: $('#generic-pairing-hint'),
   jumpPauseToggle: $('#jump-pause-enabled'),
   playbackSummary: $('#playback-summary'),
@@ -93,6 +100,10 @@ const SESSION_AUDIO_STORE = 'audio';
 const state = {
   file: null,
   sourceUrl: '',
+  playbackPlan: null,
+  playbackOffset: 0,
+  pendingSeekTime: null,
+  seekSerial: 0,
   fileName: '',
   duration: 0,
   sampleRate: 0,
@@ -224,7 +235,7 @@ function getCurrentMergedGroupIndex() {
     return state.mergedOrdinals[activeGroup] ? activeGroup : -1;
   }
 
-  const time = Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0;
+  const time = getPlaybackTime();
   let latest = -1;
   for (let groupIndex = 0; groupIndex < state.groups.length; groupIndex += 1) {
     if (!state.mergedOrdinals[groupIndex]) continue;
@@ -470,6 +481,120 @@ function resetLoopState() {
   closeGuessPopover({ restoreFocus: false });
 }
 
+function getPlaybackTime() {
+  const local = Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0;
+  const offset = Number.isFinite(state.playbackOffset) ? state.playbackOffset : 0;
+  const total = Math.max(0, offset + local);
+  if (state.duration > 0) return clamp(total, 0, state.duration);
+  return total;
+}
+
+function updateSeekPreview(time) {
+  els.currentTime.textContent = formatTime(time, 1);
+  els.seekBar.setAttribute(
+    'aria-valuetext',
+    `${formatTime(time, 1)} / ${formatTime(state.duration, 0)}`,
+  );
+}
+
+/**
+ * Move logical playback to a time in the decoded timeline.
+ *
+ * MP3 files with a coarse Xing/Info TOC make the browser's own seeking land
+ * seconds away from the requested position. For those files we swap in a
+ * lightweight Blob starting on the exact target frame; `playbackOffset` maps
+ * the element's local time back to the logical audio timeline.
+ */
+function seekPlaybackTo(timeSec, { resume = false } = {}) {
+  const numeric = Number(timeSec);
+  const duration =
+    Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 0;
+  const target = clamp(Number.isFinite(numeric) ? numeric : 0, 0, duration);
+  const plan = state.playbackPlan;
+  const file = state.file;
+
+  if (!isValidPlaybackPlan(plan) || !file) {
+    try {
+      state.playbackOffset = 0;
+      els.audio.currentTime = target;
+    } catch {
+      showToast('音频还没有准备好，请稍后再试。', true);
+      return Promise.resolve(false);
+    }
+    return Promise.resolve(true);
+  }
+
+  const serial = ++state.seekSerial;
+  const wasPlaying = !els.audio.paused && !els.audio.ended;
+  const previousUrl = state.sourceUrl;
+  const previousOffset = state.playbackOffset;
+  const previousLocalTime = Number.isFinite(els.audio.currentTime)
+    ? els.audio.currentTime
+    : 0;
+
+  let slice;
+  try {
+    slice = createMp3SliceBlob(file, plan, target);
+  } catch {
+    showToast('音频还没有准备好，请稍后再试。', true);
+    return Promise.resolve(false);
+  }
+
+  const nextUrl = URL.createObjectURL(slice.blob);
+  state.playbackOffset = slice.startTime;
+  state.sourceUrl = nextUrl;
+  try {
+    els.audio.pause();
+  } catch {
+    // Ignore pause failures; assigning a new source resets playback anyway.
+  }
+  els.audio.src = nextUrl;
+  els.audio.load();
+  els.audio.playbackRate = Number(els.speedSelect.value) || 1;
+
+  return waitForMetadata(els.audio)
+    .then(async () => {
+      if (serial !== state.seekSerial || state.sourceUrl !== nextUrl) return false;
+      if (previousUrl && previousUrl !== nextUrl) {
+        URL.revokeObjectURL(previousUrl);
+      }
+      if (resume && wasPlaying) {
+        try {
+          await els.audio.play();
+        } catch (error) {
+          handlePlayError(error);
+        }
+      }
+      return true;
+    })
+    .catch((error) => {
+      if (serial !== state.seekSerial) return false;
+      URL.revokeObjectURL(nextUrl);
+      if (state.sourceUrl === nextUrl) {
+        state.sourceUrl = previousUrl;
+        state.playbackOffset = previousOffset;
+        if (previousUrl) {
+          els.audio.src = previousUrl;
+          els.audio.load();
+          const restore = () => {
+            try {
+              els.audio.currentTime = previousLocalTime;
+            } catch {
+              // Keep the previous source even if the old position is refused.
+            }
+          };
+          if (els.audio.readyState >= 1) restore();
+          else els.audio.addEventListener('loadedmetadata', restore, { once: true });
+        } else {
+          els.audio.removeAttribute('src');
+          els.audio.load();
+        }
+      }
+      handlePlayError(error);
+      return false;
+    });
+}
+
 function restartLoopNow() {
   const loop = state.loop;
   if (!loop.active) return;
@@ -478,14 +603,15 @@ function restartLoopNow() {
     loop.timer = 0;
   }
   loop.waiting = false;
-  try {
-    els.audio.currentTime = loop.start;
-  } catch {
-    return;
-  }
-  els.audio.play().catch(handlePlayError);
+  const seekPromise = seekPlaybackTo(loop.start, { resume: false });
   refreshPlayback();
   updateLoopUi();
+  void seekPromise.then((ok) => {
+    if (!ok || state.loop !== loop || !loop.active) return;
+    els.audio.play().catch(handlePlayError);
+    refreshPlayback();
+    updateLoopUi();
+  });
 }
 
 function beginLoopGap() {
@@ -497,24 +623,21 @@ function beginLoopGap() {
   } catch {
     // Ignore pause failures; the timeline below still schedules the next cycle.
   }
-  try {
-    els.audio.currentTime = loop.end;
-  } catch {
-    // Keep the achieved position if the browser refuses the exact end.
-  }
+  void seekPlaybackTo(loop.end, { resume: false });
 
   loop.timer = window.setTimeout(() => {
     if (state.loop !== loop || !loop.active || !loop.waiting) return;
     loop.timer = 0;
     loop.waiting = false;
-    try {
-      els.audio.currentTime = loop.start;
-    } catch {
-      return;
-    }
-    els.audio.play().catch(handlePlayError);
+    const seekPromise = seekPlaybackTo(loop.start, { resume: false });
     refreshPlayback();
     updateLoopUi();
+    void seekPromise.then((ok) => {
+      if (!ok || state.loop !== loop || !loop.active || loop.waiting) return;
+      els.audio.play().catch(handlePlayError);
+      refreshPlayback();
+      updateLoopUi();
+    });
   }, LOOP_GAP_MS);
 
   updateLoopUi();
@@ -523,7 +646,7 @@ function beginLoopGap() {
 function checkLoopBoundary() {
   const loop = state.loop;
   if (!loop.active || loop.waiting) return;
-  const time = Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0;
+  const time = getPlaybackTime();
   if (time < loop.end - 0.004) return;
   if (els.audio.paused && !els.audio.ended) return;
   beginLoopGap();
@@ -532,16 +655,15 @@ function checkLoopBoundary() {
 function playGroupOnce(groupIndex) {
   const bounds = getGroupBounds(groupIndex);
   if (!bounds) return;
+  cancelJumpPlayback({ update: false });
   state.selectedGroupIndex = groupIndex;
-  try {
-    els.audio.currentTime = bounds.start;
-  } catch {
-    showToast('音频还没有准备好，请稍后再试。', true);
-    return;
-  }
+  const seekPromise = seekPlaybackTo(bounds.start, { resume: false });
   refreshPlayback();
   scheduleJumpPlayback();
   updateLoopUi();
+  void seekPromise.then((ok) => {
+    if (!ok) cancelJumpPlayback();
+  });
 }
 
 function startLoop(groupIndex) {
@@ -551,7 +673,7 @@ function startLoop(groupIndex) {
   cancelJumpPlayback({ update: false });
   if (state.loop.timer) window.clearTimeout(state.loop.timer);
   state.selectedGroupIndex = groupIndex;
-  state.loop = {
+  const loop = {
     active: true,
     groupIndex,
     start: bounds.start,
@@ -559,15 +681,20 @@ function startLoop(groupIndex) {
     waiting: false,
     timer: 0,
   };
-  try {
-    els.audio.currentTime = bounds.start;
-  } catch {
-    showToast('音频还没有准备好，请稍后再试。', true);
-    return;
-  }
-  els.audio.play().catch(handlePlayError);
+  state.loop = loop;
+  const seekPromise = seekPlaybackTo(bounds.start, { resume: false });
   refreshPlayback();
   updateLoopUi();
+  void seekPromise.then((ok) => {
+    if (!ok) {
+      if (state.loop === loop) stopLoop();
+      return;
+    }
+    if (state.loop !== loop || !loop.active) return;
+    els.audio.play().catch(handlePlayError);
+    refreshPlayback();
+    updateLoopUi();
+  });
 }
 
 function handleGuessOptionClick(groupIndex) {
@@ -586,16 +713,23 @@ function handleGuessOptionClick(groupIndex) {
 }
 
 function syncPairingModeButton() {
-  const active = state.pairingMode === 'generic';
-  els.genericPairingBtn.setAttribute('aria-pressed', String(active));
-  els.genericPairingState.textContent = active ? '已启用' : '未启用';
-  els.genericPairingBtn.title = active
-    ? '关闭通用切分配置，恢复自动识别重复音频'
+  const genericActive = state.pairingMode === 'generic';
+  const waveformActive = !genericActive;
+  els.genericPairingBtn.setAttribute('aria-pressed', String(genericActive));
+  els.genericPairingState.textContent = genericActive ? '已启用' : '未启用';
+  els.genericPairingBtn.title = genericActive
+    ? '关闭通用切分配置，改用波形相似合并'
     : '启用通用切分配置';
+  els.waveformPairingBtn.setAttribute('aria-pressed', String(waveformActive));
+  els.waveformPairingState.textContent = waveformActive ? '已启用' : '未启用';
+  els.waveformPairingBtn.title = waveformActive
+    ? '关闭波形相似合并，恢复通用切分配置'
+    : '按波形相似度合并相邻重复段，差异过大时不合并';
 }
 
 function updateGenericPairingHint() {
-  els.genericPairingHint.textContent = '如果遇到切分错误，尝试关闭并调整切分设置。';
+  els.genericPairingHint.textContent =
+    '如果遇到切分错误，尝试关闭并调整切分设置；关闭后按波形相似度合并，差异过大时保持分开。';
 }
 
 function syncJumpPauseUi() {
@@ -656,7 +790,7 @@ function updateTuningReadout() {
   const minSegmentSeconds = state.params.minSegmentMs / 1000;
   const strengthLabel =
     SPLIT_STRENGTH_LABELS[clamp(state.params.splitStrength, 1, 5) - 1] ?? '标准';
-  const modeSuffix = state.pairingMode === 'generic' ? ' · 通用切分' : '';
+  const modeSuffix = state.pairingMode === 'generic' ? ' · 通用切分' : ' · 波形相似';
 
   els.tuningSummary.textContent = `最短停顿 ${minSilenceSeconds.toFixed(2)} 秒 · 最短片段 ${minSegmentSeconds.toFixed(1)} 秒 · ${strengthLabel}${modeSuffix}`;
 
@@ -717,7 +851,22 @@ function togglePairingMode() {
   updateTuningReadout();
   applySegmentation();
   showToast(
-    state.pairingMode === 'generic' ? '已启用通用切分配置' : '已恢复自动识别重复',
+    state.pairingMode === 'generic'
+      ? '已启用通用切分配置'
+      : '已启用波形相似合并（差异过大不合并）',
+  );
+}
+
+function toggleWaveformPairingMode() {
+  if (!state.analysis) return;
+  state.pairingMode = state.pairingMode === 'auto' ? 'generic' : 'auto';
+  syncPairingModeButton();
+  updateTuningReadout();
+  applySegmentation();
+  showToast(
+    state.pairingMode === 'auto'
+      ? '已启用波形相似合并（差异过大不合并）'
+      : '已启用通用切分配置',
   );
 }
 
@@ -935,7 +1084,7 @@ function getNavTargets() {
   const groupCount = state.groups.length;
   if (groupCount === 0) return { prev: -1, next: -1 };
 
-  const time = Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0;
+  const time = getPlaybackTime();
   let currentGroup = state.activeIndex >= 0 ? state.groupOf[state.activeIndex] : -1;
 
   if (currentGroup < 0 || currentGroup >= groupCount) {
@@ -997,7 +1146,7 @@ function updatePlayerStatus() {
       text += ` · 第 ${state.copyOf[state.activeIndex] + 1} 遍`;
     }
   } else {
-    const time = Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0;
+    const time = getPlaybackTime();
     if (time >= state.duration - 0.03 && state.duration > 0) text = '播放完毕';
     else if (time > 0) text = '段间停顿';
   }
@@ -1022,7 +1171,7 @@ function applySegmentation() {
   state.mergedOrdinals = grouped.mergedOrdinals;
   state.fallback = result.fallback;
   state.thresholdDb = result.thresholdDb;
-  state.activeIndex = findSegmentAt(state.segments, els.audio.currentTime || 0);
+  state.activeIndex = findSegmentAt(state.segments, getPlaybackTime());
   syncCurrentSelection();
 
   updateMetaTexts();
@@ -1052,7 +1201,7 @@ function updateTotalTime() {
   const maximum = Math.max(0, state.duration);
   if (els.seekBar.max !== String(maximum)) els.seekBar.max = String(maximum);
   if (!state.seeking) {
-    const time = clamp(Number(els.audio.currentTime) || 0, 0, maximum);
+    const time = clamp(getPlaybackTime(), 0, maximum);
     els.seekBar.value = String(time);
     updateRangeFill(els.seekBar);
     els.seekBar.setAttribute(
@@ -1063,7 +1212,7 @@ function updateTotalTime() {
 }
 
 function refreshPlayback() {
-  const time = Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0;
+  const time = getPlaybackTime();
   els.currentTime.textContent = formatTime(time, 1);
   updateTotalTime();
 
@@ -1099,9 +1248,10 @@ async function togglePlayback() {
     }
     if (
       els.audio.ended ||
-      (state.duration > 0 && els.audio.currentTime >= state.duration - 0.02)
+      (state.duration > 0 && getPlaybackTime() >= state.duration - 0.02)
     ) {
-      els.audio.currentTime = 0;
+      const ok = await seekPlaybackTo(0, { resume: false });
+      if (!ok) return;
     }
     try {
       await els.audio.play();
@@ -1119,13 +1269,8 @@ function selectSegment(index, shouldPlay = true) {
   if (state.loop.active) stopLoop();
 
   const target = clamp(segment.start, 0, Math.max(0, state.duration - 0.01));
-  try {
-    els.audio.currentTime = target;
-  } catch {
-    showToast('音频还没有准备好，请稍后再试。', true);
-    return;
-  }
-
+  cancelJumpPlayback({ update: false });
+  const seekPromise = seekPlaybackTo(target, { resume: false });
   refreshPlayback();
 
   if (shouldPlay) {
@@ -1133,6 +1278,9 @@ function selectSegment(index, shouldPlay = true) {
   } else {
     cancelJumpPlayback();
   }
+  void seekPromise.then((ok) => {
+    if (!ok) cancelJumpPlayback();
+  });
 }
 
 function navigateSegment(direction) {
@@ -1157,6 +1305,11 @@ function startTicker() {
 function finishSeeking() {
   if (!state.seeking) return;
   state.seeking = false;
+  const pending = state.pendingSeekTime;
+  state.pendingSeekTime = null;
+  if (pending != null && state.sourceUrl) {
+    void seekPlaybackTo(pending, { resume: true });
+  }
   refreshPlayback();
 }
 
@@ -1322,7 +1475,7 @@ function drawWaveform() {
 
   drawTimeAxis(context, width, height);
 
-  const playheadTime = clamp(els.audio.currentTime || 0, 0, duration);
+  const playheadTime = clamp(getPlaybackTime(), 0, duration);
   const playheadX = timeToX(playheadTime);
   context.fillStyle = WAVE_COLORS.playhead;
   context.fillRect(playheadX - 1, 4, 2, height - 38);
@@ -1396,7 +1549,7 @@ function buildSessionRecord() {
     pairingMode: state.pairingMode,
     speed: Number(els.speedSelect.value) || 1,
     jumpPauseEnabled: state.jumpPauseEnabled,
-    currentTime: Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0,
+    currentTime: getPlaybackTime(),
     selectedGroupIndex: state.selectedGroupIndex,
     savedAt: Date.now(),
   };
@@ -1479,7 +1632,14 @@ function buildAnalysisCache(file) {
     mono: state.mono,
     analysis: { ...state.analysis },
     peaks: { ...state.peaks },
+    playbackPlan: isValidPlaybackPlan(state.playbackPlan) ? state.playbackPlan : null,
   };
+}
+
+function isLikelyMp3File(file) {
+  const type = String(file?.type || '').toLowerCase();
+  const name = String(file?.name || '').toLowerCase();
+  return type.includes('mpeg') || type.includes('mp3') || name.endsWith('.mp3');
 }
 
 function isValidAnalysisCache(cache, file) {
@@ -1544,7 +1704,7 @@ function applySessionSettings(record) {
   const splitStrength = Number(params.splitStrength);
 
   state.params.minSilenceMs = Number.isFinite(minSilenceMs)
-    ? Math.round(clamp(minSilenceMs, 250, 2000))
+    ? Math.round(clamp(minSilenceMs, 250, 4000))
     : DEFAULT_CONFIG.minSilenceMs;
   state.params.minSegmentMs = Number.isFinite(minSegmentMs)
     ? Math.round(clamp(minSegmentMs, 500, 10000))
@@ -1552,7 +1712,8 @@ function applySessionSettings(record) {
   state.params.splitStrength = Number.isFinite(splitStrength)
     ? Math.round(clamp(splitStrength, 1, 5))
     : DEFAULT_CONFIG.splitStrength;
-  state.pairingMode = record.pairingMode === 'auto' ? 'auto' : 'generic';
+  state.pairingMode =
+    record.pairingMode === 'auto' || record.pairingMode === 'waveform' ? 'auto' : 'generic';
   state.jumpPauseEnabled =
     typeof record.jumpPauseEnabled === 'boolean' ? record.jumpPauseEnabled : true;
 
@@ -1623,11 +1784,10 @@ async function restoreSession() {
 
   const savedTime = Number(record.currentTime);
   if (Number.isFinite(savedTime) && state.duration > 0) {
-    try {
-      els.audio.currentTime = clamp(savedTime, 0, Math.max(0, state.duration - 0.01));
-    } catch {
-      // A stale position should not block the restored audio.
-    }
+    await seekPlaybackTo(
+      clamp(savedTime, 0, Math.max(0, state.duration - 0.01)),
+      { resume: false },
+    );
   }
 
   const savedGroup = Number(record.selectedGroupIndex);
@@ -1722,6 +1882,8 @@ async function handleFile(file, options = {}) {
   }
   resetLoopState();
   cancelJumpPlayback({ update: false });
+  state.seekSerial += 1;
+  state.pendingSeekTime = null;
   updateLoopUi();
 
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -1746,6 +1908,7 @@ async function handleFile(file, options = {}) {
     let peaks;
     let newDuration;
     let newSampleRate;
+    let playbackPlan = null;
 
     if (cached) {
       mono = cached.mono;
@@ -1753,11 +1916,26 @@ async function handleFile(file, options = {}) {
       peaks = { ...cached.peaks };
       newDuration = cached.duration;
       newSampleRate = cached.sampleRate;
+      playbackPlan = isValidPlaybackPlan(cached.playbackPlan)
+        ? cached.playbackPlan
+        : null;
+      if (!playbackPlan && isLikelyMp3File(file)) {
+        try {
+          playbackPlan = parseMp3PlaybackPlan(await file.arrayBuffer());
+        } catch (error) {
+          console.warn('Unable to inspect cached MP3 playback layout', error);
+        }
+      }
       setBusyText(restoring ? '正在恢复上次的音频…' : '正在准备播放…');
     } else {
       // Create the context in the same turn as the click/file-picker gesture.
       context = new AudioContextClass();
       const arrayBuffer = await file.arrayBuffer();
+      try {
+        playbackPlan = parseMp3PlaybackPlan(arrayBuffer);
+      } catch (error) {
+        console.warn('Unable to inspect MP3 playback layout', error);
+      }
       setBusyText('正在解码音频…');
       await yieldToBrowser();
 
@@ -1791,9 +1969,17 @@ async function handleFile(file, options = {}) {
     setBusyText('正在准备播放…');
     await yieldToBrowser();
 
-    pendingUrl = URL.createObjectURL(file);
+    if (isValidPlaybackPlan(playbackPlan)) {
+      const initialSlice = createMp3SliceBlob(file, playbackPlan, 0);
+      pendingUrl = URL.createObjectURL(initialSlice.blob);
+    } else {
+      playbackPlan = null;
+      pendingUrl = URL.createObjectURL(file);
+    }
     const previousUrl = state.sourceUrl;
-    const previousTime = Number.isFinite(els.audio.currentTime) ? els.audio.currentTime : 0;
+    const previousLocalTime = Number.isFinite(els.audio.currentTime)
+      ? els.audio.currentTime
+      : 0;
     const previousWasPaused = els.audio.paused;
 
     els.audio.pause();
@@ -1807,7 +1993,7 @@ async function handleFile(file, options = {}) {
         els.audio.load();
         const restore = () => {
           try {
-            els.audio.currentTime = previousTime;
+            els.audio.currentTime = previousLocalTime;
           } catch {
             // The previous position is a convenience, not essential.
           }
@@ -1828,6 +2014,9 @@ async function handleFile(file, options = {}) {
     state.sourceUrl = pendingUrl;
     pendingUrl = '';
     state.file = file;
+    state.playbackPlan = playbackPlan;
+    state.playbackOffset = 0;
+    state.pendingSeekTime = null;
     state.fileName = file.name || '未命名音频';
     state.duration = newDuration;
     state.sampleRate = newSampleRate;
@@ -2089,6 +2278,7 @@ els.splitStrength.addEventListener('input', () => {
 
 els.resetBtn.addEventListener('click', resetParams);
 els.genericPairingBtn.addEventListener('click', togglePairingMode);
+els.waveformPairingBtn.addEventListener('click', toggleWaveformPairingMode);
 els.jumpPauseToggle.addEventListener('change', () => {
   state.jumpPauseEnabled = els.jumpPauseToggle.checked;
   syncJumpPauseUi();
@@ -2151,11 +2341,7 @@ els.waveform.addEventListener('click', (event) => {
   if (state.loop.active) stopLoop();
   cancelJumpPlayback();
   const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-  try {
-    els.audio.currentTime = ratio * state.duration;
-  } catch {
-    return;
-  }
+  void seekPlaybackTo(ratio * state.duration, { resume: true });
   refreshPlayback();
 });
 
@@ -2165,6 +2351,7 @@ els.waveformDetails.addEventListener('toggle', () => {
 
 els.seekBar.addEventListener('pointerdown', () => {
   state.seeking = true;
+  state.pendingSeekTime = null;
 });
 
 els.seekBar.addEventListener('input', () => {
@@ -2173,12 +2360,15 @@ els.seekBar.addEventListener('input', () => {
   if (!Number.isFinite(value)) return;
   if (state.loop.active) stopLoop();
   cancelJumpPlayback();
-  try {
-    els.audio.currentTime = clamp(value, 0, state.duration);
-  } catch {
+  if (state.playbackPlan && state.file && state.seeking) {
+    state.pendingSeekTime = value;
+    updateRangeFill(els.seekBar);
+    updateSeekPreview(value);
     return;
   }
+  state.pendingSeekTime = null;
   updateRangeFill(els.seekBar);
+  void seekPlaybackTo(value, { resume: true });
   refreshPlayback();
 });
 

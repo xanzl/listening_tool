@@ -439,7 +439,7 @@
                           id="min-silence"
                           type="range"
                           min="0.25"
-                          max="2"
+                          max="4"
                           step="0.05"
                           value="1"
                           aria-describedby="min-silence-help"
@@ -546,8 +546,22 @@
                   <span>通用切分配置</span>
                   <span class="preset-state" id="generic-pairing-state">已启用</span>
                 </button>
+                <button
+                  class="preset-btn"
+                  id="waveform-pairing-btn"
+                  type="button"
+                  aria-pressed="false"
+                  aria-describedby="generic-pairing-hint"
+                  title="按波形相似度合并相邻重复段，差异过大时不合并"
+                >
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#icon-waveform"></use>
+                  </svg>
+                  <span>波形相似合并</span>
+                  <span class="preset-state" id="waveform-pairing-state">未启用</span>
+                </button>
                 <p class="preset-hint" id="generic-pairing-hint">
-                  如果遇到切分错误，尝试关闭并调整切分设置。
+                  如果遇到切分错误，尝试关闭并调整切分设置；关闭后按波形相似度合并，差异过大时保持分开。
                 </p>
               </div>
 

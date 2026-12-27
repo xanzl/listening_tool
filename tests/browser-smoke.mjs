@@ -118,6 +118,12 @@ async function main() {
       'true',
     );
     assert.equal(await page.locator('#generic-pairing-state').textContent(), '已启用');
+    assert.equal(await page.locator('#waveform-pairing-btn').isVisible(), true);
+    assert.equal(
+      await page.locator('#waveform-pairing-btn').getAttribute('aria-pressed'),
+      'false',
+    );
+    assert.equal(await page.locator('#waveform-pairing-state').textContent(), '未启用');
     assert.match(
       await page.locator('#generic-pairing-hint').textContent(),
       /如果遇到切分错误，尝试关闭并调整切分设置/,
@@ -418,6 +424,7 @@ async function main() {
     assert.equal(await page.locator('#min-segment').inputValue(), '4');
     assert.equal(await page.locator('#min-segment-value').textContent(), '4.0 秒');
     assert.equal(await page.locator('#min-silence').inputValue(), '1');
+    assert.equal(await page.locator('#min-silence').getAttribute('max'), '4');
 
     // Closing the generic preset switches to audio-content repeat detection.
     await page.locator('#generic-pairing-btn').click();
@@ -428,6 +435,12 @@ async function main() {
         document.querySelectorAll('.segment-group').length === 0,
     );
     assert.equal(await page.locator('#generic-pairing-state').textContent(), '未启用');
+    assert.equal(
+      await page.locator('#waveform-pairing-btn').getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(await page.locator('#waveform-pairing-state').textContent(), '已启用');
+    assert.match(await page.locator('#tuning-summary').textContent(), /波形相似/);
     assert.equal(await page.locator('#file-segments').textContent(), '3 段');
     assert.equal(await page.locator('#segment-count').textContent(), '3');
 
@@ -449,6 +462,36 @@ async function main() {
     );
     assert.equal(await page.locator('#file-segments').textContent(), '2 组 · 3 段');
     assert.equal(await page.locator('#generic-pairing-state').textContent(), '已启用');
+    assert.equal(
+      await page.locator('#waveform-pairing-btn').getAttribute('aria-pressed'),
+      'false',
+    );
+
+    // The dedicated waveform preset keeps dissimilar tones separate and can
+    // switch back to the generic preset without reloading the audio.
+    await page.locator('#waveform-pairing-btn').click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#waveform-pairing-btn').getAttribute('aria-pressed') === 'true' &&
+        document.querySelector('#generic-pairing-btn').getAttribute('aria-pressed') === 'false' &&
+        document.querySelectorAll('.segment-item').length === 3 &&
+        document.querySelectorAll('.segment-group').length === 0,
+    );
+    assert.equal(await page.locator('#generic-pairing-state').textContent(), '未启用');
+    assert.equal(await page.locator('#waveform-pairing-state').textContent(), '已启用');
+    assert.equal(await page.locator('#file-segments').textContent(), '3 段');
+    assert.match(await page.locator('#tuning-summary').textContent(), /波形相似/);
+    await page.locator('#generic-pairing-btn').click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#generic-pairing-btn').getAttribute('aria-pressed') === 'true' &&
+        document.querySelector('#waveform-pairing-btn').getAttribute('aria-pressed') === 'false' &&
+        document.querySelectorAll('.segment-item').length === 1 &&
+        document.querySelectorAll('.segment-group').length === 1,
+    );
+    assert.equal(await page.locator('#waveform-pairing-state').textContent(), '未启用');
+    assert.equal(await page.locator('#file-segments').textContent(), '2 组 · 3 段');
+    assert.match(await page.locator('#tuning-summary').textContent(), /通用切分/);
 
     await page.locator('#speed-select').selectOption('0.5');
     assert.equal(await page.evaluate(() => document.querySelector('#audio').playbackRate), 0.5);
@@ -649,6 +692,10 @@ async function main() {
       jumpSummary: document.querySelector('#playback-summary').textContent,
       pairingPressed: document.querySelector('#generic-pairing-btn').getAttribute('aria-pressed'),
       pairingState: document.querySelector('#generic-pairing-state').textContent,
+      waveformPressed: document
+        .querySelector('#waveform-pairing-btn')
+        .getAttribute('aria-pressed'),
+      waveformState: document.querySelector('#waveform-pairing-state').textContent,
       currentTime: document.querySelector('#audio').currentTime,
       paused: document.querySelector('#audio').paused,
       playbackDetailsOpen: document.querySelector('#playback-details').open,
@@ -663,6 +710,8 @@ async function main() {
     assert.equal(restored.jumpSummary, '跳转后不停顿');
     assert.equal(restored.pairingPressed, 'false');
     assert.equal(restored.pairingState, '未启用');
+    assert.equal(restored.waveformPressed, 'true');
+    assert.equal(restored.waveformState, '已启用');
     assert.ok(
       Math.abs(restored.currentTime - 6.2) < 0.2,
       `expected restored audio at 6.2s, got ${restored.currentTime}`,
