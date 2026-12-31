@@ -6,11 +6,11 @@
     <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
-      content="听段：在浏览器本地把听力音频按停顿自动分段，自动合并重复播放的段落，点击任意一段或一遍即可跳转播放。"
+      content="听段：在浏览器本地把听力音频自动分段，合并重复段，点击即可跳转播放。"
     />
     <meta name="theme-color" content="#f2eee4" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#091411" media="(prefers-color-scheme: dark)" />
-    <title>听段 · 听力音频自动分段与重复合并</title>
+    <title>听段 · 听力音频分段</title>
     <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -177,7 +177,6 @@
           </span>
           <span class="brand-copy">
             <span class="brand-name">听段</span>
-            <span class="brand-sub">LISTENING SPLITTER</span>
           </span>
         </a>
       </header>
@@ -185,19 +184,11 @@
       <main id="main">
         <section class="hero" id="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="eyebrow-line"></span>听力音频分段工具</p>
             <h1 id="hero-title">
               <span class="hero-line">把一段听力切成</span>
               <span class="hero-line"><span class="accent-text">可以直接跳</span>的段落。</span>
             </h1>
-            <p class="hero-lead">
-              上传一段音频，自动识别停顿并切成片段；重复播放的同一段会合并到<span class="nowrap">一栏</span>，每一遍都能单独点。想听哪一段，就点哪一段。
-            </p>
-            <ul class="hero-points" aria-label="工具能做什么">
-              <li><span class="point-num">01</span><span>自动找停顿</span></li>
-              <li><span class="point-num">02</span><span>相同音频合栏</span></li>
-              <li><span class="point-num">03</span><span>点击就跳听</span></li>
-            </ul>
+            <p class="hero-lead">自动分段，合并重复段，点击即播。</p>
           </div>
 
           <div class="upload-panel">
@@ -242,24 +233,20 @@
               <span class="dropzone-icon" aria-hidden="true">
                 <svg class="icon"><use href="#icon-upload"></use></svg>
               </span>
-              <span class="dropzone-kicker">DROP AUDIO HERE</span>
               <span class="dropzone-title">把音频拖到这里</span>
-              <span class="dropzone-copy">或点击选择本地文件</span>
               <span class="dropzone-cta">
                 选择音频
                 <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
               </span>
-              <span class="dropzone-formats">
-                支持 MP3、WAV、M4A、OGG 等浏览器可解码的音频
-              </span>
+              <span class="dropzone-formats">MP3 · WAV · M4A · OGG</span>
             </label>
             <div class="upload-foot">
               <span class="local-note">
                 <svg class="icon" aria-hidden="true"><use href="#icon-lock"></use></svg>
-                音频只在这个浏览器里处理
+                仅在本机处理
               </span>
               <button class="link-btn" id="demo-btn" type="button">
-                没有音频？试一段示例
+                试用示例
                 <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
               </button>
             </div>
@@ -279,7 +266,6 @@
                 <svg class="icon"><use href="#icon-file"></use></svg>
               </span>
               <div class="file-chip-copy">
-                <p class="file-chip-label">当前音频</p>
                 <h2 class="file-name" id="file-name">未命名音频</h2>
                 <p class="file-meta">
                   <span id="file-duration">00:00</span>
@@ -298,8 +284,7 @@
             <article class="player-card" aria-labelledby="player-title">
               <div class="player-head">
                 <div>
-                  <p class="card-eyebrow card-eyebrow--light">PLAYER</p>
-                  <h2 class="card-title" id="player-title">点哪一段，听哪一段。</h2>
+                  <h2 class="card-title" id="player-title">播放器</h2>
                 </div>
                 <span class="player-status" id="player-status">准备播放</span>
               </div>
@@ -328,7 +313,7 @@
                     aria-haspopup="dialog"
                     aria-expanded="false"
                     aria-controls="guess-popover"
-                    title="点击选择音频段；点击已选中的段开始循环（每轮间隔 1 秒）"
+                    title="选择音频段；再点已选中的段循环"
                   >
                     <span class="guess-dot" aria-hidden="true"></span>
                     <span class="guess-label" id="guess-label">当前段号</span>
@@ -399,7 +384,6 @@
                       <use href="#icon-waveform"></use>
                     </svg>
                     <span class="drawer-title">查看波形</span>
-                    <span class="drawer-hint">展开后可以点击波形定位</span>
                     <svg class="icon drawer-chevron" aria-hidden="true">
                       <use href="#icon-chevron-down"></use>
                     </svg>
@@ -408,7 +392,7 @@
                     <canvas
                       id="waveform"
                       role="img"
-                      aria-label="音频波形图。可点击波形定位播放时间，也可使用进度条或段落按钮跳转。"
+                      aria-label="音频波形图，可点击定位播放时间。"
                     ></canvas>
                   </div>
                 </details>
@@ -428,8 +412,6 @@
                   </summary>
 
                   <div class="tuning">
-                    <p class="tuning-hint">拖动后自动重新分段。</p>
-
                     <div class="control-grid">
                       <div class="control">
                         <div class="control-top">
@@ -446,7 +428,7 @@
                           aria-describedby="min-silence-help"
                         />
                         <p class="control-help" id="min-silence-help">
-                          超过这个长度的静音会被切开。
+                          超过此长度的静音会切开。
                         </p>
                       </div>
 
@@ -465,7 +447,7 @@
                           aria-describedby="min-segment-help"
                         />
                         <p class="control-help" id="min-segment-help">
-                          比这个更短的孤立片段会被过滤掉。
+                          过短的孤立片段会被过滤。
                         </p>
                       </div>
 
@@ -503,7 +485,7 @@
                           aria-describedby="max-duration-difference-help"
                         />
                         <p class="control-help" id="max-duration-difference-help">
-                          通用切分时，相邻两段时长差不超过这个值才会配对。
+                          通用切分时，时长差不超过此值才配对。
                         </p>
                       </div>
                     </div>
@@ -530,10 +512,7 @@
                     <label class="setting-toggle">
                       <input id="jump-pause-enabled" type="checkbox" checked />
                       <span class="setting-toggle-copy">
-                        <span class="setting-toggle-title">跳转后先停顿 1 秒再播放</span>
-                        <span class="setting-toggle-help">
-                          点击段落、切换上一组 / 下一组，或从选段弹层播放时生效。
-                        </span>
+                        <span class="setting-toggle-title">跳转后停顿 1 秒</span>
                       </span>
                     </label>
                   </div>
@@ -544,7 +523,6 @@
             <aside class="segments-card" aria-labelledby="segments-title">
               <div class="segments-head">
                 <div>
-                  <p class="card-eyebrow">SEGMENTS</p>
                   <h2 id="segments-title">段落</h2>
                 </div>
                 <span class="count-badge" id="segment-count">0</span>
@@ -558,7 +536,6 @@
                   id="generic-pairing-btn"
                   type="button"
                   aria-pressed="true"
-                  aria-describedby="generic-pairing-hint"
                 >
                   <svg class="icon" aria-hidden="true">
                     <use href="#icon-repeat"></use>
@@ -571,7 +548,6 @@
                   id="waveform-pairing-btn"
                   type="button"
                   aria-pressed="false"
-                  aria-describedby="generic-pairing-hint"
                   title="按波形相似度合并相邻重复段，差异过大时不合并"
                 >
                   <svg class="icon" aria-hidden="true">
@@ -580,9 +556,6 @@
                   <span>波形相似合并</span>
                   <span class="preset-state" id="waveform-pairing-state">未启用</span>
                 </button>
-                <p class="preset-hint" id="generic-pairing-hint">
-                  如果遇到切分错误，尝试关闭并调整切分设置；关闭后按波形相似度合并，差异过大时保持分开。
-                </p>
               </div>
 
               <div class="segment-list" id="segment-list"></div>
@@ -596,9 +569,6 @@
                   <svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg>
                   <span>导出时间轴 CSV</span>
                 </button>
-                <p class="fine-print">
-                  点击段落或某一遍，会从该处开头播放。下载文件为 ZIP 打包的单声道 WAV，并附一份时间轴 CSV。
-                </p>
               </div>
             </aside>
           </div>
@@ -613,8 +583,7 @@
     <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
       <div class="drop-overlay-card">
         <svg class="icon" aria-hidden="true"><use href="#icon-upload"></use></svg>
-        <p>松手，载入音频</p>
-        <span>当前音频会被新文件替换</span>
+        <p>松手载入音频</p>
       </div>
     </div>
 
@@ -622,7 +591,6 @@
       <div class="busy-card" role="status" aria-live="polite">
         <span class="spinner" aria-hidden="true"></span>
         <p class="busy-text" id="busy-text">正在处理音频…</p>
-        <p class="busy-sub">音频只在本机处理</p>
       </div>
     </div>
 
@@ -630,8 +598,7 @@
     <div class="guess-popover" id="guess-popover" role="dialog" aria-label="选择音频段" hidden>
       <div class="guess-popover-head">
         <div>
-          <p class="guess-popover-kicker">AUDIO SEGMENTS</p>
-          <h3>选择要听的音频段</h3>
+          <h3>选择音频段</h3>
         </div>
         <button
           class="guess-popover-close"
@@ -643,13 +610,13 @@
         </button>
       </div>
       <p class="guess-popover-hint">
-        当前播放的段会自动选中；点其他段播放，点已选中的段开始循环（每轮间隔 1 秒）；循环中再点一次停止。
+        当前段自动选中；再点选中段循环，循环中再点停止。
       </p>
       <div class="guess-options" id="guess-options"></div>
     </div>
     <audio id="audio" preload="metadata"></audio>
     <noscript>
-      <div class="noscript">这个工具需要启用 JavaScript 才能分析音频。</div>
+      <div class="noscript">需要启用 JavaScript。</div>
     </noscript>
     <script type="module" src="./app.js"></script>
   </body>

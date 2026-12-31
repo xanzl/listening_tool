@@ -71,7 +71,6 @@ const els = {
   genericPairingState: $('#generic-pairing-state'),
   waveformPairingBtn: $('#waveform-pairing-btn'),
   waveformPairingState: $('#waveform-pairing-state'),
-  genericPairingHint: $('#generic-pairing-hint'),
   jumpPauseToggle: $('#jump-pause-enabled'),
   playbackSummary: $('#playback-summary'),
   segmentList: $('#segment-list'),
@@ -275,8 +274,8 @@ function updateGuessDisplay() {
   els.guessToggle.classList.toggle('is-looping', state.loop.active);
 
   const title = state.loop.active
-    ? '循环播放中，每轮间隔 1 秒；点击选择音频段'
-    : '点击选择音频段；点击已选中的段开始循环（每轮间隔 1 秒）';
+    ? '循环中，每轮间隔 1 秒'
+    : '选择音频段；再点已选中的段循环';
   if (els.guessToggle.title !== title) els.guessToggle.title = title;
 }
 
@@ -328,7 +327,7 @@ function renderGuessOptions() {
   if (!entries.length) {
     const empty = document.createElement('p');
     empty.className = 'guess-options-empty';
-    empty.textContent = '目前还没有合并的音频段。合并完成后，这里会列出可播放和循环的音频段。';
+    empty.textContent = '暂无合并段。';
     els.guessOptions.replaceChildren(empty);
     return;
   }
@@ -724,18 +723,13 @@ function syncPairingModeButton() {
   els.genericPairingBtn.setAttribute('aria-pressed', String(genericActive));
   els.genericPairingState.textContent = genericActive ? '已启用' : '未启用';
   els.genericPairingBtn.title = genericActive
-    ? '关闭通用切分配置，改用波形相似合并'
+    ? '切换到波形相似合并'
     : '启用通用切分配置';
   els.waveformPairingBtn.setAttribute('aria-pressed', String(waveformActive));
   els.waveformPairingState.textContent = waveformActive ? '已启用' : '未启用';
   els.waveformPairingBtn.title = waveformActive
-    ? '关闭波形相似合并，恢复通用切分配置'
-    : '按波形相似度合并相邻重复段，差异过大时不合并';
-}
-
-function updateGenericPairingHint() {
-  els.genericPairingHint.textContent =
-    '如果遇到切分错误，尝试关闭并调整切分设置；关闭后按波形相似度合并，差异过大时保持分开。';
+    ? '切换到通用切分配置'
+    : '启用波形相似合并';
 }
 
 function syncJumpPauseUi() {
@@ -880,7 +874,7 @@ function togglePairingMode() {
   showToast(
     state.pairingMode === 'generic'
       ? '已启用通用切分配置'
-      : '已启用波形相似合并（差异过大不合并）',
+      : '已启用波形相似合并',
   );
 }
 
@@ -892,7 +886,7 @@ function toggleWaveformPairingMode() {
   applySegmentation();
   showToast(
     state.pairingMode === 'auto'
-      ? '已启用波形相似合并（差异过大不合并）'
+      ? '已启用波形相似合并'
       : '已启用通用切分配置',
   );
 }
@@ -930,10 +924,9 @@ function updateMetaTexts() {
   let notice = '';
   if (state.fallback) {
     notice =
-      '没有检测到符合当前条件的片段，已把整段音频保留为 1 段。可以调小「最短片段」或「最短停顿」，再调整「切分力度」。';
+      '未检测到符合条件的片段，已保留整段音频。可调小「最短片段」或「最短停顿」。';
   } else if (segmentCount === 1) {
-    notice =
-      '只切出 1 段。可能整段音频没有明显停顿，或当前设置偏保守；可以先调小「最短停顿」或「最短片段」。';
+    notice = '只切出 1 段，可尝试调小「最短停顿」或「最短片段」。';
   }
   els.segmentsNotice.textContent = notice;
   els.segmentsNotice.hidden = !notice;
@@ -1023,7 +1016,7 @@ function renderSegments() {
   if (state.groups.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'segment-empty';
-    empty.textContent = '还没有可显示的段落。';
+    empty.textContent = '暂无段落。';
     fragment.append(empty);
     els.segmentList.replaceChildren(fragment);
     return;
@@ -1260,7 +1253,7 @@ function refreshPlayback() {
 
 function handlePlayError(error) {
   if (error?.name === 'AbortError') return;
-  showToast('播放没有成功，再点一次播放试试。', true);
+  showToast('播放失败，请重试。', true);
 }
 
 async function togglePlayback() {
@@ -1892,12 +1885,12 @@ function waitForMetadata(audioElement, timeoutMs = 15000) {
 
 function errorMessageForLoad(error) {
   if (error?.message === 'audio-element-error' || error?.message === 'audio-element-timeout') {
-    return '浏览器无法播放这个音频，请换一个文件（推荐 MP3 或 WAV）。';
+    return '无法播放此音频，请换用 MP3 或 WAV。';
   }
   if (error?.name === 'EncodingError' || error?.name === 'NotSupportedError') {
-    return '无法解码这个音频文件，请换成 MP3、WAV、M4A 或 OGG。';
+    return '无法解码此音频，请换用 MP3、WAV、M4A 或 OGG。';
   }
-  return error?.message || '音频载入失败，请换一个文件再试。';
+  return error?.message || '音频载入失败，请换一个文件。';
 }
 
 async function handleFile(file, options = {}) {
@@ -1920,7 +1913,7 @@ async function handleFile(file, options = {}) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!cached && !AudioContextClass) {
     state.sessionReady = previousSessionReady;
-    showToast('当前浏览器不支持音频处理，请换用新版 Chrome、Edge 或 Firefox。', true);
+    showToast('浏览器不支持音频处理，请换用新版 Chrome、Edge 或 Firefox。', true);
     return false;
   }
 
@@ -1932,7 +1925,7 @@ async function handleFile(file, options = {}) {
   let context = null;
 
   try {
-    if (file.size === 0) throw new Error('这个文件是空的，换一个音频试试。');
+    if (file.size === 0) throw new Error('文件为空，请换一个音频。');
 
     let mono;
     let analysis;
@@ -1974,7 +1967,7 @@ async function handleFile(file, options = {}) {
       try {
         audioBuffer = await decodeAudioBuffer(context, arrayBuffer);
       } catch {
-        throw new Error('无法解码这个音频文件，请换成 MP3、WAV、M4A 或 OGG。');
+        throw new Error('无法解码此音频，请换用 MP3、WAV、M4A 或 OGG。');
       }
       if (!audioBuffer || audioBuffer.length === 0) {
         throw new Error('音频里没有可播放的内容。');
@@ -2095,7 +2088,7 @@ async function handleFile(file, options = {}) {
     setBusy(false);
     if (!restoring) {
       if (state.fallback) {
-        showToast('没有检测到符合条件的片段，整段音频保留为 1 段');
+        showToast('未检测到片段，已保留整段音频');
       } else if (state.groups.some((group) => group.length > 1)) {
         showToast(`已切成 ${segmentCount} 段，合并为 ${state.groups.length} 组`);
       } else {
@@ -2157,9 +2150,7 @@ async function exportZip() {
     );
     const totalBytes = totalSamples * 2;
     if (totalBytes > 650 * 1024 * 1024) {
-      throw new Error(
-        '分段文件超过 650 MB，浏览器无法一次打包。请缩短音频，或先导出时间轴 CSV。',
-      );
+      throw new Error('分段文件超过 650 MB，请缩短音频或先导出 CSV。');
     }
 
     for (let i = 0; i < state.segments.length; i += 1) {
@@ -2221,7 +2212,7 @@ async function loadDemo() {
     file = new File([blob], '示例音频.wav', { type: blob.type || 'audio/wav' });
   } catch {
     setBusy(false);
-    showToast('示例音频暂时无法载入，直接上传一个音频试试吧。', true);
+    showToast('示例音频载入失败，请直接上传。', true);
     return;
   }
 
@@ -2274,7 +2265,6 @@ function handleDrop(event) {
 /* -------------------------------------------------------------------------- */
 
 syncPairingModeButton();
-updateGenericPairingHint();
 syncSlidersFromParams();
 syncJumpPauseUi();
 

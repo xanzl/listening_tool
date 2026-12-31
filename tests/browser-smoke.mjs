@@ -151,10 +151,6 @@ async function main() {
       'false',
     );
     assert.equal(await page.locator('#waveform-pairing-state').textContent(), '未启用');
-    assert.match(
-      await page.locator('#generic-pairing-hint').textContent(),
-      /如果遇到切分错误，尝试关闭并调整切分设置/,
-    );
     assert.match(await page.locator('#tuning-summary').textContent(), /通用切分/);
     assert.match(await page.locator('#tuning-summary').textContent(), /时长宽限 4\.0 秒/);
     assert.equal(await page.locator('#max-duration-difference').inputValue(), '4');
@@ -324,7 +320,7 @@ async function main() {
     assert.ok(Math.abs(pickerLayout.panelRight - pickerLayout.triggerRight) < 2);
     assert.equal(await page.locator('.guess-option-title').first().textContent(), '第 1 段');
     const pickerText = await page.locator('#guess-popover').innerText();
-    assert.match(pickerText, /当前播放的段会自动选中/);
+    assert.match(pickerText, /当前段自动选中/);
     assert.doesNotMatch(pickerText, /试听/);
     assert.equal(await page.locator('.guess-option-state').first().isVisible(), false);
 
