@@ -847,6 +847,73 @@ async function main() {
     assert.equal(restored.playbackDetailsOpen, false);
     assert.equal(restored.decodeCalls, 0);
 
+    // System dark mode is picked up through prefers-color-scheme without a
+    // manual toggle.
+    const darkContext = await browser.newContext({
+      colorScheme: 'dark',
+      locale: 'zh-CN',
+      viewport: { width: 1440, height: 1000 },
+    });
+    const darkPage = await darkContext.newPage();
+    darkPage.on('console', (message) => {
+      if (message.type() === 'error') errors.push(`dark console: ${message.text()}`);
+    });
+    darkPage.on('pageerror', (error) => errors.push(`dark pageerror: ${error.message}`));
+    await darkPage.goto(url, { waitUntil: 'load' });
+    await darkPage.waitForSelector('#hero:not([hidden])');
+    await darkPage.waitForTimeout(300);
+    const darkHero = await darkPage.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      const body = getComputedStyle(document.body);
+      return {
+        matches: window.matchMedia('(prefers-color-scheme: dark)').matches,
+        scheme: root.colorScheme,
+        paper: root.getPropertyValue('--paper').trim(),
+        ink: root.getPropertyValue('--ink').trim(),
+        bodyBg: body.backgroundColor,
+        bodyColor: body.color,
+      };
+    });
+    assert.equal(darkHero.matches, true);
+    assert.equal(darkHero.scheme, 'dark');
+    assert.equal(darkHero.paper, '#091411');
+    assert.equal(darkHero.ink, '#f4efe3');
+    assert.equal(darkHero.bodyBg, 'rgb(9, 20, 17)');
+    assert.equal(darkHero.bodyColor, 'rgb(244, 239, 227)');
+    await darkPage.screenshot({
+      path: join(OUTPUT_DIR, 'hero-dark.png'),
+      fullPage: true,
+    });
+
+    await darkPage.locator('#demo-btn').click();
+    await darkPage.waitForFunction(
+      () =>
+        document.querySelector('#busy')?.hidden === true &&
+        document.querySelectorAll('.segment-group').length === 3,
+    );
+    await darkPage.waitForTimeout(250);
+    const darkWorkspace = await darkPage.evaluate(() => {
+      const css = (selector, property) =>
+        getComputedStyle(document.querySelector(selector))[property];
+      return {
+        cardBg: css('.segments-card', 'backgroundColor'),
+        cardColor: css('.segments-card', 'color'),
+        groupBg: css('.segment-group', 'backgroundColor'),
+        presetBg: css('.preset-btn[aria-pressed="true"]', 'backgroundColor'),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    assert.equal(darkWorkspace.cardBg, 'rgb(17, 35, 29)');
+    assert.equal(darkWorkspace.cardColor, 'rgb(244, 239, 227)');
+    assert.equal(darkWorkspace.groupBg, 'rgb(23, 45, 38)');
+    assert.equal(darkWorkspace.presetBg, 'rgb(240, 106, 58)');
+    assert.ok(darkWorkspace.overflow <= 1);
+    await darkPage.screenshot({
+      path: join(OUTPUT_DIR, 'workspace-dark.png'),
+      fullPage: true,
+    });
+    await darkContext.close();
+
     assert.deepEqual(errors, []);
     console.log('Browser smoke test passed.');
     console.log(`Screenshots: ${OUTPUT_DIR}`);
